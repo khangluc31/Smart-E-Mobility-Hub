@@ -12,6 +12,7 @@ Students arrive by Metro Line 1 and continue with shared electric bicycles and m
 
 ## Contents
 
+0. [Quick start: try it or run it](#quick-start-try-it-or-run-it)
 1. [Features](#features)
 2. [Tech stack](#tech-stack)
 3. [Architecture at a glance](#architecture-at-a-glance)
@@ -24,6 +25,127 @@ Students arrive by Metro Line 1 and continue with shared electric bicycles and m
 10. [Team and module ownership](#team-and-module-ownership)
 11. [Git workflow](#git-workflow)
 12. [Troubleshooting](#troubleshooting)
+
+---
+
+## Quick start: try it or run it
+
+There are two ways to see the system. Pick one.
+
+### Option A: use the deployed version (no install)
+
+1. Open **https://smartehub-zeta.vercel.app/**.
+   Backend API: https://smart-emobility-api-3ld5.onrender.com/api (health check: https://smart-emobility-api-3ld5.onrender.com/api/health).
+2. Wait up to ~1 minute on the first load. The free backend on Render goes to sleep and needs to wake up.
+3. Log in with a demo account. The password for **every** demo account is **`demo123`**.
+
+| Role | Username | Password | Lands on |
+|---|---|---|---|
+| Student | `student1` (up to `student20`) | `demo123` | `/app/hubs` |
+| Operator | `operator1` (or `operator2`) | `demo123` | `/ops` |
+
+`student1`–`student5` already own Private EVs. Open the operator and student accounts in two browser windows (use a private window for the second) to see changes appear on both sides within 5 seconds.
+
+### Option B: run it on your own computer
+
+You need three things installed first:
+
+| Tool | Version | Check with |
+|---|---|---|
+| Node.js | 22 LTS | `node -v` |
+| Git | any | `git --version` |
+| Docker Desktop (running) | any | `docker --version` |
+
+No Docker? Create a free [Neon](https://neon.tech) Postgres database and use its connection string as `DATABASE_URL` in step 4.
+
+**1. Clone the repo**
+
+```bash
+git clone https://github.com/khangluc31/Smart-E-Mobility-Hub.git
+cd Smart-E-Mobility-Hub
+```
+
+**2. Install packages** (installs backend and frontend together)
+
+```bash
+npm install
+```
+
+**3. Start the database** (leave Docker Desktop open)
+
+```bash
+docker compose up -d
+```
+
+**4. Create the backend settings file**
+
+Windows PowerShell:
+
+```powershell
+Copy-Item backend/.env.example backend/.env
+```
+
+macOS / Linux / Git Bash:
+
+```bash
+cp backend/.env.example backend/.env
+```
+
+You don't need to edit anything. The copied file already has the two settings that matter for a first run:
+
+- `SEED_PASSWORD=password` makes every demo account's password **`password`** on your computer.
+- `JOBS_ENABLED=true` turns on the simulated sensors, reservation expiry and alert jobs, so the Hubs show live data within a few seconds. If it's `false`, every Hub shows "Data delayed — last update never".
+
+> Already have an older `backend/.env` from before this change? Check that it has these two values too.
+
+**5. Create the tables and load the demo data**
+
+```bash
+npm run db:migrate -w backend
+npm run db:seed -w backend
+```
+
+The seed creates 5 Hubs, 300 Rental vehicles, 60 Charging points and 22 accounts, using the `SEED_PASSWORD` from step 4.
+
+**6. Start the app**
+
+```bash
+npm run dev
+```
+
+Wait until both lines say they are running (backend on port 3000, frontend on port 5173).
+
+**7. Open it and log in**
+
+| Page | URL |
+|---|---|
+| Student app | http://localhost:5173 |
+| Operator operations | http://localhost:5173/ops |
+| Simulation sandbox (operator only) | http://localhost:5173/sim |
+| Demo controls (operator only) | http://localhost:5173/ops/demo |
+| API health check | http://localhost:3000/api/health |
+
+| Role | Username | Password |
+|---|---|---|
+| Student | `student1` … `student20` | `password` |
+| Operator | `operator1`, `operator2` | `password` |
+
+You should see the 5 Hubs on the first page after logging in as `student1`. The health URL should return `"status":"ok"`.
+
+**Something went wrong?**
+
+| Problem | Fix |
+|---|---|
+| `Can't reach database server at localhost:5432` | Docker Desktop is not running, or step 3 was skipped. Start Docker, then run `docker compose up -d` |
+| `Authentication failed against database server` (but Docker is running) | Another PostgreSQL installed on your computer already uses port 5432, so the app talks to it instead of Docker. Stop it (Windows: open **Services**, stop `postgresql-x64-…`; macOS: `brew services stop postgresql`), then restart `npm run dev` |
+| Login says "invalid credentials" | The seed ran with a different `SEED_PASSWORD`. Check `backend/.env` says `SEED_PASSWORD=password`, then reset and reseed: `npm run db:reset -w backend` (this erases local data) |
+| Page is blank or says "Failed to fetch" | The backend is not running. Check the terminal that runs `npm run dev` for errors |
+| Port 3000 or 5173 already in use | Close the other program using it, or stop an earlier `npm run dev` |
+| Hubs say "Data delayed — last update never", or nothing changes | `JOBS_ENABLED` is `false` in `backend/.env`. Set it to `true` and restart `npm run dev`. The Hubs turn live within about 15 seconds |
+
+Optional check that everything works: `npm test -w backend` (needs Postgres running) or `npm run demo -w backend -- --api http://localhost:3000`.
+
+> These passwords are for the demo data only. Never reuse them for a real deployment (see [Deployment](#deployment)).
 
 ---
 
@@ -325,7 +447,7 @@ Run from the repo root:
 
 ## Demo accounts and demo tools
 
-All seeded accounts use the `SEED_PASSWORD` value configured in `backend/.env`:
+All seeded accounts use the `SEED_PASSWORD` value configured in `backend/.env`. In this team's setup that is `password` locally and `demo123` on the deployed site (see [Quick start](#quick-start-try-it-or-run-it)):
 
 | Role | Identifier | Notes |
 |---|---|---|
@@ -354,7 +476,7 @@ npm run demo -w backend -- --api http://localhost:3000
 npm run load-test -w backend -- --api http://localhost:3000
 
 # 4. Run deployment smoke check (local or Render + Vercel)
-npm run smoke -w backend -- --api https://<api>.onrender.com --web https://<project>.vercel.app
+npm run smoke -w backend -- --api https://smart-emobility-api-3ld5.onrender.com --web https://smartehub-zeta.vercel.app
 
 # 5. Send a live mock sensor packet (NFR-24)
 npm run mock-sensor -w backend
@@ -375,8 +497,8 @@ All business numbers are settings, not hard-coded values (NFR-17). Set them in `
 | `JWT_EXPIRES_IN` | `8h` | Login session length |
 | `CORS_ORIGIN` | `http://localhost:5173` | Comma-separated frontend URLs allowed to call the API |
 | `TELEMETRY_KEY` | `change-me` | Header `X-Telemetry-Key` for external sensors posting telemetry |
-| `SEED_PASSWORD` | `change-me` | Password hashed (bcrypt) for seeded `operator1..2` and `student1..20` |
-| `JOBS_ENABLED` | `false` (dev) / `true` (prod) | Runs in-process telemetry, expiry, charging scheduler, and alert jobs |
+| `SEED_PASSWORD` | `password` in `.env.example` (local demo only; set your own in production) | Password hashed (bcrypt) for seeded `operator1..2` and `student1..20` |
+| `JOBS_ENABLED` | `true` in `.env.example` (code default `false`, so tests run without jobs) | Runs in-process telemetry, expiry, charging scheduler, and alert jobs |
 | `DEMO_TIME_SCALE` | `1` | Speed multiplier for simulated battery drain & charging (D-10) |
 | `FAULT_PROBABILITY` | `0` | Per-tick random fault probability (`0` = demo-injected faults only) |
 
@@ -384,7 +506,7 @@ Frontend (`frontend/.env.example`, or Vercel environment variables):
 
 | Variable | Example | Meaning |
 |---|---|---|
-| `VITE_API_URL` | `https://smart-emobility-api.onrender.com/api` | Backend API URL (leave unset locally to use Vite's `/api` proxy) |
+| `VITE_API_URL` | `https://smart-emobility-api-3ld5.onrender.com/api` | Backend API URL (leave unset locally to use Vite's `/api` proxy) |
 
 ---
 
@@ -425,7 +547,7 @@ Use the `render.yaml` blueprint (New → Blueprint), or set it up by hand:
 | Runtime | Node |
 | Build command | `npm ci && npm run build` |
 | Start command | `npm start` (applies migrations, then starts the server) |
-| Environment | `DATABASE_URL`, `JWT_SECRET` (random string), `CORS_ORIGINS=https://<your-app>.vercel.app`, `TELEMETRY_KEY`, `NODE_VERSION=22` |
+| Environment | `DATABASE_URL`, `JWT_SECRET` (random string), `CORS_ORIGINS=https://smartehub-zeta.vercel.app`, `TELEMETRY_KEY`, `NODE_VERSION=22` |
 
 After the first deploy, seed once from the Render shell: `npm run db:seed`.
 
@@ -441,7 +563,7 @@ After the first deploy, seed once from the Render shell: `npm run db:seed`.
 | Framework preset | Vite |
 | Build command | `npm run build` |
 | Output directory | `dist` |
-| Environment | `VITE_API_URL=https://<your-backend>.onrender.com` |
+| Environment | `VITE_API_URL=https://smart-emobility-api-3ld5.onrender.com/api` |
 
 `vercel.json` sends every route to `index.html` so page refreshes work. After the first Vercel deploy, add its URL to the backend's `CORS_ORIGINS`.
 
