@@ -727,6 +727,26 @@ describe('Groups 6–9: FR-58 D-20 preview -> apply, token validation, UC-33 E1 
     expect(alts.status).toBe(200);
     expect(alts.body[0].hubId).toBe('campus-b');
 
+    // FR-62: applying a REDIRECT recommendation emits a HUB_REDIRECT notification to students
+    const stuNotifs = await request(app)
+      .get('/api/notifications')
+      .set('Authorization', stuAuth());
+    expect(stuNotifs.status).toBe(200);
+    const redirectNotif = (stuNotifs.body.items as Array<{
+      type: string;
+      title: string;
+      body: string;
+      data: Record<string, unknown>;
+    }>).find((n) => n.type === 'HUB_REDIRECT');
+    expect(redirectNotif).toBeDefined();
+    expect(redirectNotif?.title).toContain('Campus B');
+    expect(redirectNotif?.data).toMatchObject({
+      redirectId: appD.body.created.id,
+      fromHubId: 'dorm',
+      toHubId: 'campus-b',
+      recommendationId: recRedirect.id,
+    });
+
     const appliedAudits = await db.auditLog.count({ where: { action: 'SIM_RECOMMENDATION_APPLIED' } });
     expect(appliedAudits).toBe(3);
   });

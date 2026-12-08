@@ -13,6 +13,7 @@ import { config } from '../../core/config';
 import { db, lockRow, type Tx } from '../../core/db';
 import { badRequest, conflict, notFound } from '../../core/errors';
 import { events } from '../../core/events';
+import { notify } from '../../core/notify';
 import { assertTransition } from '../../core/stateMachine';
 import { addMinutes } from '../../core/time';
 import type { ChargingWeights } from '../../types/charging';
@@ -880,6 +881,36 @@ export async function applyRecommendation(
           recommendationId: row.id,
         },
       });
+      const [hubRows, students] = await Promise.all([
+        tx.hub.findMany({
+          where: { id: { in: [fromHubId, toHubId] } },
+          select: { id: true, name: true },
+        }),
+        tx.user.findMany({
+          where: { role: 'STUDENT' },
+          select: { id: true },
+        }),
+      ]);
+      const fromHubName = hubRows.find((h) => h.id === fromHubId)?.name ?? fromHubId;
+      const toHubName = hubRows.find((h) => h.id === toHubId)?.name ?? toHubId;
+
+      // FR-62: notify students in-app when a Hub redirect becomes active
+      for (const student of students) {
+        await notify(tx, {
+          userId: student.id,
+          type: 'HUB_REDIRECT',
+          title: `Hub redirect: use ${toHubName}`,
+          body: `${fromHubName} is nearing capacity. Please use ${toHubName} for the next ${hours}h.`,
+          data: {
+            redirectId: redirect.id,
+            fromHubId,
+            toHubId,
+            activeUntil: redirect.activeUntil.toISOString(),
+            recommendationId: row.id,
+          },
+        });
+      }
+
       emitRedirectHubId = fromHubId;
       created = { type: 'hubRedirect', id: redirect.id };
     }
