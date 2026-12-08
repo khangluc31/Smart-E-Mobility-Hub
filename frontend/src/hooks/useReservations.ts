@@ -6,8 +6,9 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { api } from '@/lib/api';
 import { POLL_INTERVAL_MS } from '@/lib/constants';
 import { syncServerClock } from '@/hooks/useServerClock';
-import type { RentalVehicleType, VehicleClass } from '@/types/enums';
+import type { IncidentCategory, RentalVehicleType, VehicleClass } from '@/types/enums';
 import type { RentalVehicle } from '@/types/hubs';
+import type { StudentReportFaultResult } from '@/types/incidents';
 import type {
   HistoryPage,
   HistoryStatus,
@@ -27,6 +28,7 @@ export const HISTORY_KEY = ['me', 'history'] as const;
 
 const HUBS_KEY = ['hubs'] as const;
 const PRIVATE_EVS_KEY = ['private-evs'] as const;
+const NOTIFICATIONS_KEY = ['notifications'] as const;
 
 export interface VehicleSearchFilters {
   hubId?: string;
@@ -289,6 +291,30 @@ export function useReturnVehicle() {
       return res;
     },
     onSuccess: () => invalidateVehicleQueries(queryClient),
+  });
+}
+
+export interface ReportVehicleFaultInput {
+  vehicleId: string;
+  category: IncidentCategory;
+  notes: string;
+}
+
+export function useReportVehicleFault() {
+  const queryClient = useQueryClient();
+  return useMutation<StudentReportFaultResult, unknown, ReportVehicleFaultInput>({
+    mutationFn: ({ vehicleId, category, notes }) =>
+      api.post<StudentReportFaultResult>(
+        `/vehicles/${encodeURIComponent(vehicleId)}/report-fault`,
+        {
+          category,
+          notes: notes.trim(),
+        },
+      ),
+    onSuccess: () => {
+      invalidateVehicleQueries(queryClient);
+      void queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY });
+    },
   });
 }
 

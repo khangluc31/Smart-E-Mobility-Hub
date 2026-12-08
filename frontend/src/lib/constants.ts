@@ -23,6 +23,9 @@ export const NEAR_CAPACITY_PCT = 85;
 // CONTRACTS §10 / §11: maximum character length for operator alert/incident notes and resolution notes.
 export const OPERATOR_NOTES_MAX = 1000;
 
+// CONTRACTS §4: maximum character length for student vehicle fault report notes (FR-13).
+export const STUDENT_NOTES_MAX = 500;
+
 // SPEC §3 / FR-52: minimum reason length for an operator charging queue override.
 export const OVERRIDE_REASON_MIN_CHARS = 10;
 
